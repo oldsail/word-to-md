@@ -99,3 +99,69 @@ def test_empty_paragraph_returns_empty_list():
     para = doc.add_paragraph("")
     nodes = parse_paragraph(para, STYLE_MAP, {})
     assert nodes == []
+
+from converter.parser import parse_table
+from converter.nodes import TableNode
+
+def test_table_2x2():
+    doc = Document()
+    table = doc.add_table(rows=2, cols=2)
+    table.cell(0, 0).text = "Header A"
+    table.cell(0, 1).text = "Header B"
+    table.cell(1, 0).text = "Row 1A"
+    table.cell(1, 1).text = "Row 1B"
+    node = parse_table(table)
+    assert isinstance(node, TableNode)
+    assert len(node.rows) == 2
+    assert node.rows[0][0][0].text == "Header A"
+    assert node.rows[1][1][0].text == "Row 1B"
+
+def test_table_empty_cell():
+    doc = Document()
+    table = doc.add_table(rows=1, cols=2)
+    table.cell(0, 0).text = "Only A"
+    node = parse_table(table)
+    assert node.rows[0][0][0].text == "Only A"
+    assert node.rows[0][1] == []
+
+from converter.parser import parse_document
+
+def test_parse_document_preserves_order():
+    doc = Document()
+    doc.add_paragraph("Introduction", style="Heading 1")
+    doc.add_paragraph("Some text", style="Normal")
+    table = doc.add_table(rows=1, cols=2)
+    table.cell(0, 0).text = "A"
+    table.cell(0, 1).text = "B"
+    doc.add_paragraph("After table", style="Normal")
+
+    nodes = parse_document(doc, STYLE_MAP, {})
+
+    assert isinstance(nodes[0], HeadingNode)
+    assert isinstance(nodes[1], ParagraphNode)
+    assert isinstance(nodes[2], TableNode)
+    assert isinstance(nodes[3], ParagraphNode)
+    assert nodes[3].runs[0].text == "After table"
+
+import io, tempfile
+from converter.nodes import ImageNode
+from converter.media import extract_images
+
+MINIMAL_PNG = (
+    b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01'
+    b'\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0'
+    b'\x00\x00\x03\x01\x01\x00\xc9\xfe\x92\xef\x00\x00\x00\x00IEND\xaeB`\x82'
+)
+
+def test_paragraph_with_image_returns_image_node(tmp_path):
+    doc = Document()
+    doc.add_picture(io.BytesIO(MINIMAL_PNG))
+    para = doc.paragraphs[-1]
+
+    rid_to_path = extract_images(doc, tmp_path)
+    rid_to_str = {rid: str(path) for rid, path in rid_to_path.items()}
+
+    nodes = parse_paragraph(para, STYLE_MAP, rid_to_str)
+    assert len(nodes) == 1
+    assert isinstance(nodes[0], ImageNode)
+    assert nodes[0].path.endswith(".png")

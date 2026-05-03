@@ -71,3 +71,35 @@ def parse_paragraph(para, style_map: dict, rid_to_path: dict, part_rels: dict = 
     if node_type == "blockquote":
         return [BlockquoteNode(runs=runs)]
     return [ParagraphNode(runs=runs)]
+
+
+def parse_table(table) -> TableNode:
+    rows = []
+    for row in table.rows:
+        cells = []
+        for cell in row.cells:
+            cell_runs = []
+            for para in cell.paragraphs:
+                cell_runs.extend(parse_runs(para, {}))
+            cells.append(cell_runs)
+        rows.append(cells)
+    return TableNode(rows=rows)
+
+
+def parse_document(doc, style_map: dict, rid_to_path: dict) -> list:
+    nodes = []
+    para_index = 0
+    table_index = 0
+
+    for child in doc.element.body:
+        local = child.tag.split('}')[-1] if '}' in child.tag else child.tag
+        if local == 'p':
+            para = doc.paragraphs[para_index]
+            nodes.extend(
+                parse_paragraph(para, style_map, rid_to_path, doc.part.rels)
+            )
+            para_index += 1
+        elif local == 'tbl':
+            nodes.append(parse_table(doc.tables[table_index]))
+            table_index += 1
+    return nodes
