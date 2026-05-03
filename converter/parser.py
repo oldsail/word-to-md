@@ -35,3 +35,39 @@ def _append_run(r_elem, url, runs: list):
     bold = rpr is not None and rpr.find(qn('w:b')) is not None
     italic = rpr is not None and rpr.find(qn('w:i')) is not None
     runs.append(RunNode(text=text, bold=bold, italic=italic, url=url))
+
+
+def get_image_rids(para) -> list:
+    blips = para._element.findall('.//' + qn('a:blip'))
+    return [b.get(_R_EMBED) for b in blips if b.get(_R_EMBED)]
+
+
+def parse_paragraph(para, style_map: dict, rid_to_path: dict, part_rels: dict = None) -> list:
+    image_rids = get_image_rids(para)
+    if image_rids:
+        return [
+            ImageNode(path=rid_to_path[rid])
+            for rid in image_rids
+            if rid in rid_to_path
+        ]
+
+    style_name = para.style.name if para.style else "Normal"
+    info = style_map.get(style_name, {"type": "paragraph"})
+    node_type = info["type"]
+
+    if node_type == "code":
+        return [CodeBlockNode(text=para.text)] if para.text else []
+
+    rels = part_rels if part_rels is not None else {}
+    runs = parse_runs(para, rels)
+
+    if not runs:
+        return []
+
+    if node_type == "heading":
+        return [HeadingNode(level=info["level"], runs=runs)]
+    if node_type == "list_item":
+        return [ListItemNode(ordered=info["ordered"], runs=runs)]
+    if node_type == "blockquote":
+        return [BlockquoteNode(runs=runs)]
+    return [ParagraphNode(runs=runs)]
